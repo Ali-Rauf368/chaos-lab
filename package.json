@@ -1,0 +1,24 @@
+{
+  "name": "chaos-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Inject realistic failures into a simulated microservice system and score how well an agent finds the root cause",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/cli.ts serve",
+    "lab": "node src/cli.ts",
+    "bench": "node src/cli.ts bench",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2"
+  }
+}

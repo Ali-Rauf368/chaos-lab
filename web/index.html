@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chaos Lab</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--series:#257de0;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d;--unknown:#c2c2c2}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--series:#338ced;--unknown:#474747}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main,header{max-width:1240px;margin:auto;padding:16px 20px}header{padding-bottom:0}h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 10px}
+p{margin:4px 0;max-width:75ch}.muted{color:var(--ink2)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:grid;gap:3px;font-size:13px;color:var(--ink2)}
+select,input,button,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:7px 10px;max-width:100%}
+button{cursor:pointer}button.primary{background:#1b64be;border-color:#1b64be;color:#fff}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--series);outline-offset:2px}
+section{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:16px;min-width:0}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;margin-top:16px}@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.alert{margin-top:16px;border-left:4px solid var(--bad)}.alert b{font-size:17px}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--ink);font:13px system-ui,sans-serif}svg .small{fill:var(--ink2);font-size:11.5px}
+#map{min-width:560px}.node{cursor:pointer}.node rect{fill:var(--surface);stroke:var(--axis)}.node.sel rect{stroke:var(--series);stroke-width:2.5}.node:focus-visible{outline:none}.node:focus-visible rect{stroke:var(--series);stroke-width:2.5}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:500px){.charts{grid-template-columns:1fr}}.chart h3{margin:0;font-size:13px;font-weight:500;color:var(--ink2);display:flex;justify-content:space-between;gap:6px}.chart output{color:var(--ink);font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--grid);vertical-align:top}th{color:var(--ink2);font-weight:500}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+pre{margin:6px 0;font:12.5px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}code{font:12.5px ui-monospace,monospace;overflow-wrap:anywhere}
+input[type=range]{width:100%;padding:0;accent-color:var(--series)}.points{font-size:34px;font-weight:600;line-height:1.2}details summary{cursor:pointer}[hidden]{display:none!important}ol{padding-left:20px;margin:8px 0}
+</style>
+</head>
+<body>
+<header><h1>Chaos Lab</h1><p class="muted">Something breaks in a simulated shop. Find the cause yourself, or let an agent try.</p></header>
+<main>
+<form id="start" class="row">
+  <label>Fault<select id="fault"><option value="">Mystery (you don't know)</option></select></label>
+  <label class="chosen" hidden>Where<select id="target"></select></label>
+  <label class="chosen" hidden>Change list<select id="variant"><option value="decoys">Real cause and harmless changes</option><option value="clean">Real cause only</option><option value="blind">Real cause not recorded</option></select></label>
+  <label class="chosen" hidden>Seed<input id="seed" type="number" min="0" step="1" value="1" required></label>
+  <button class="primary" id="go">Break something</button>
+</form>
+<p id="status" role="status" class="muted"></p>
+<div id="lab" hidden>
+  <section class="alert"><b id="title"></b><p class="muted" id="when"></p></section>
+  <div class="two">
+    <section><h2>System map</h2><div class="scroll"><div id="map"></div></div>
+      <label><span>Time: <output id="clock"></output></span><input type="range" id="time" min="1"></label>
+      <p class="muted">✓ normal &nbsp; ! slower than usual &nbsp; ✕ failing &nbsp; ? third party, no metrics. Select a service for its charts.</p></section>
+    <section><h2 id="sname"></h2><div class="charts" id="charts"></div><p class="muted">The dashed line marks the alert.</p></section>
+  </div>
+  <div class="two">
+    <section><h2>Recent changes</h2><div id="changes"></div></section>
+    <section><h2>Your diagnosis</h2>
+      <form id="answer" style="display:grid;gap:10px">
+        <label>Where did it start?<select id="a-service" required></select></label>
+        <label>What kind of fault?<select id="a-kind" required></select></label><p class="muted" id="a-help"></p>
+        <label>Which change caused it?<select id="a-change"></select></label>
+        <label><span>How sure are you? <output id="a-conf">50%</output></span><input type="range" id="a-sure" min="0" max="100" value="50"></label>
+        <button class="primary">Submit and reveal the cause</button>
+      </form>
+      <h2 style="margin-top:18px">Or let an agent try</h2><div class="row" id="agents"></div></section>
+  </div>
+  <div id="results" aria-live="polite"></div>
+  <section style="margin-top:16px"><h2>Services before and after the alert</h2><div class="scroll" id="health"></div></section>
+  <section style="margin-top:16px"><h2>Calls between services, as the caller sees them</h2><div class="scroll" id="deps"></div></section>
+  <section style="margin-top:16px"><h2>Log patterns</h2><div class="scroll" id="logs"></div></section>
+</div>
+</main>
+<script>
+const $=(id)=>document.getElementById(id);
+const esc=(s)=>String(s).replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const POS={gateway:[20,170],catalog:[190,70],checkout:[190,190],identity:[190,310],search:[360,20],inventory:[360,110],cart:[360,200],payments:[360,290],"stock-db":[530,110],"session-cache":[530,200],bank:[530,290]};
+const METRICS=[["p95_ms","95th percentile latency","ms"],["error_rate","Failed requests","%"],["rps","Requests per second",""],["utilization","Busy workers","%"]];
+let meta,exp,selected="gateway",serial=0;
+const fmt=(v,u)=>u==="%"?(v*100).toFixed(v<.1?1:0)+"%":(v>=100?Math.round(v).toLocaleString("en"):+v.toFixed(1))+(u?" "+u:"");
+const kindTitle=(k)=>meta.faults.find((f)=>f.kind===k)?.title??k;
+async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
+const option=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+const tick=()=>+$("time").value;
+function state(name,i){const s=exp.incident.series[name];if(!s)return["?","no metrics","--unknown"];if(s.error_rate[i]>.05)return["✕",fmt(s.error_rate[i],"%")+" failing","--bad"];
+ const base=[...s.p95_ms.slice(1,7)].sort((a,b)=>a-b)[3];return s.p95_ms[i]>Math.max(2.2*base,base+40)?["!",fmt(s.p95_ms[i],"ms"),"--warn"]:["✓",fmt(s.p95_ms[i],"ms"),"--good"]}
+function drawMap(){const i=tick(),focus=document.activeElement?.dataset?.s;
+ const lines=exp.incident.edges.map((e)=>{const a=POS[e.from],b=POS[e.to];return`<path d="M${a[0]+136} ${a[1]+24}C${a[0]+155} ${a[1]+24} ${b[0]-19} ${b[1]+24} ${b[0]} ${b[1]+24}" fill="none" stroke="var(--axis)" stroke-width="1.5"/>`}).join("");
+ const nodes=Object.entries(POS).map(([n,[x,y]])=>{const[m,t,c]=state(n,i),ext=m==="?";return`<g class="node${n===selected?" sel":""}" data-s="${n}" ${ext?"":'tabindex="0" role="button"'} aria-label="${n}: ${esc(t)}" transform="translate(${x} ${y})"><rect width="136" height="48" rx="8"/><circle cx="18" cy="24" r="9" fill="var(${c})"/><text x="18" y="28.5" text-anchor="middle" style="fill:${m==="!"?"#0b0b0b":m==="?"?"var(--ink)":"#fff"};font-weight:700;font-size:12px">${m}</text><text x="34" y="21">${n}</text><text class="small" x="34" y="37">${esc(t)}</text></g>`}).join("");
+ $("map").innerHTML=`<svg viewBox="0 0 686 370" role="group" aria-label="Services and their dependencies">${lines}${nodes}</svg>`;
+ $("clock").textContent=`${i*exp.incident.step_s}–${(i+1)*exp.incident.step_s} s`;if(focus)$("map").querySelector(`[data-s="${focus}"]`)?.focus()}
+function drawCharts(){const s=exp.incident.series[selected];$("sname").textContent=selected;const W=240,H=90,n=s.rps.length-1,al=exp.incident.alert_at_s/exp.incident.step_s;
+ $("charts").innerHTML=METRICS.map(([k,title,u],ix)=>{const v=s[k].slice(0,n),max=Math.max(...v,u==="%"?.05:1)*1.08,x=(i)=>i/(n-1)*W,y=(q)=>H-q/max*(H-14);
+ return`<div class="chart"><h3><span>${title}</span><output id="o${ix}"></output></h3><svg data-i="${ix}" viewBox="0 0 ${W} ${H+4}" role="img" aria-label="${title} of ${selected} over time, highest ${fmt(Math.max(...v),u)}"><line x1="0" x2="${W}" y1="14" y2="14" stroke="var(--grid)"/><text class="small" x="0" y="10">${fmt(max/1.08,u)}</text><line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--axis)"/><line x1="${x(al)}" x2="${x(al)}" y1="14" y2="${H}" stroke="var(--ink2)" stroke-dasharray="3 3"/><path d="M${v.map((q,i)=>x(i).toFixed(1)+" "+y(q).toFixed(1)).join("L")}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round"/><line class="cur" y1="14" y2="${H}" stroke="var(--ink2)"/><circle class="dot" r="4" fill="var(--series)" stroke="var(--surface)" stroke-width="2"/></svg></div>`}).join("");cursor();
+ $("charts").querySelectorAll("svg").forEach((g)=>g.onpointermove=(e)=>{const r=g.getBoundingClientRect();const i=Math.max(1,Math.min(n-1,Math.round((e.clientX-r.left)/r.width*(n-1))));if(i!==tick()){$("time").value=i;drawMap();cursor()}})}
+function cursor(){const s=exp.incident.series[selected],i=tick(),n=s.rps.length-1;METRICS.forEach(([k,,u],ix)=>{const g=$("charts").querySelector(`[data-i="${ix}"]`),v=s[k].slice(0,n),max=Math.max(...v,u==="%"?.05:1)*1.08,x=i/(n-1)*240;$("o"+ix).textContent=fmt(v[i],u);g.querySelector(".cur").setAttribute("x1",x);g.querySelector(".cur").setAttribute("x2",x);g.querySelector(".dot").setAttribute("cx",x);g.querySelector(".dot").setAttribute("cy",90-v[i]/max*76)})}
+const pair=(m,u)=>`<td class="n">${fmt(m.before,u)} → ${fmt(m.after,u)}</td>`;
+const table=(head,rows)=>`<table><thead><tr>${head.map((h,i)=>`<th${i?' class="n"':""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+function render(){const c=exp.incident;$("title").textContent=c.alert;$("when").textContent=`Raised ${c.alert_at_s} seconds into the recording`;
+ $("time").max=c.data_covers_s[1]/c.step_s-2;$("time").value=c.alert_at_s/c.step_s;selected=c.alert.split(":")[0];
+ $("changes").innerHTML=c.changes.length?c.changes.map((x)=>`<details><summary><b>${esc(x.service)}</b>: ${esc(x.message)} <span class="muted">(${x.type}, ${x.seconds_before_alert} s before the alert, by ${esc(x.author)})</span></summary><pre>${esc(x.diff)}</pre></details>`).join(""):'<p class="muted">No changes were recorded.</p>';
+ $("a-service").innerHTML=option("","Choose")+[...c.services,...c.third_parties].map((s)=>option(s,s)).join("");$("a-kind").value="";$("a-help").textContent="";
+ $("a-change").innerHTML=option("","None of the listed changes")+c.changes.map((x)=>option(x.id,`${x.service}: ${x.message}`)).join("");
+ $("health").innerHTML=table(["Service","Requests/s","Failed","p95 latency","Own work","Time in queue","Busy workers","Workers"],c.health.map((s)=>`<tr><td>${s.service}</td>${pair(s.rps,"")}${pair(s.error_rate,"%")}${pair(s.p95_ms,"ms")}${pair(s.self_p50_ms,"ms")}${pair(s.queue_p95_ms,"ms")}${pair(s.utilization,"%")}${pair(s.workers,"")}</tr>`));
+ $("deps").innerHTML=table(["Call","Calls/s","Failed","Call time","Wait for connection","Timeouts/s","Cache hits"],c.dependencyHealth.map((s)=>`<tr><td>${s.from} → ${s.to}</td>${pair(s.calls_per_s,"")}${pair(s.error_rate,"%")}${pair(s.call_p50_ms,"ms")}${pair(s.pool_wait_p95_ms,"ms")}${pair(s.timeouts_per_s,"")}${pair(s.cache_hit_rate,"%")}</tr>`));
+ $("logs").innerHTML=`<table><thead><tr><th>Service</th><th>Example</th><th class="n">Before alert</th><th class="n">After alert</th></tr></thead><tbody>${c.logs.map((l)=>`<tr><td>${l.service}</td><td><code>${esc(l.example)}</code></td><td class="n">${l.before_alert}</td><td class="n">${l.after_alert}</td></tr>`).join("")}</tbody></table>`;
+ $("results").innerHTML="";$("lab").hidden=false;drawMap();drawCharts()}
+function result(who,r){const d=r.diagnosis,s=r.score,t=r.truth,c=exp.incident.changes,name=(id)=>id?c.find((x)=>x.id===id)?.message??id:"none listed";const line=(ok,l,a,b)=>`<tr><td>${ok?"✓":"✕"} ${l}</td><td>${esc(a)}</td><td>${esc(b)}</td></tr>`;
+ $("results").insertAdjacentHTML("afterbegin",`<section style="margin-top:16px"><h2>${esc(who)}</h2><div class="points">${s.points} / 100</div><p>What happened: ${esc(t.summary)}.</p><div class="scroll"><table><thead><tr><th></th><th>Answer</th><th>Truth</th></tr></thead><tbody>${line(s.service,"Where",d.service,t.services.join(" or "))}${line(s.kind,"Fault",kindTitle(d.kind),kindTitle(t.kind))}${line(s.change,"Change",name(d.changeId),name(t.changeId))}</tbody></table></div><p class="muted">Confidence ${Math.round(d.confidence*100)}%. ${esc(d.reasoning)}</p>${r.steps.length?`<details><summary>What the agent did (${r.steps.length} steps)</summary><ol>${r.steps.map((x)=>`<li>${x.tool?`<code>${esc(x.tool)}</code> `:""}${esc(x.note)}</li>`).join("")}</ol></details>`:""}</section>`);$("results").firstElementChild.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"nearest"})}
+async function diagnose(who,body,btn){const e=exp;btn.disabled=true;$("status").textContent=`${who}: investigating…`;try{const r=await api(`/api/experiments/${e.id}/diagnose`,body);if(e===exp){result(who,r);$("status").textContent=""}}catch(x){if(e===exp)$("status").textContent=`${who} failed: ${x.message}`}finally{btn.disabled=false}}
+$("fault").onchange=()=>{const f=meta.faults.find((x)=>x.kind===$("fault").value);document.querySelectorAll(".chosen").forEach((x)=>x.hidden=!f);$("target").innerHTML=f?f.targets.map((t)=>option(t,t.replace(">"," → "))).join(""):""};
+$("start").onsubmit=async(e)=>{e.preventDefault();const mine=++serial,f=$("fault").value;$("go").disabled=true;$("status").textContent="Running four minutes of traffic…";
+ try{const x=await api("/api/experiments",f?{fault:f,target:$("target").value,variant:$("variant").value,seed:+$("seed").value}:{});if(mine!==serial)return;if(!x.incident){$("lab").hidden=true;$("status").textContent="The fault happened, but users did not notice and no alert was raised. Try another seed."}else{exp=x;render();$("status").textContent=""}}catch(x){$("status").textContent=x.message}finally{$("go").disabled=false}};
+$("time").oninput=()=>{drawMap();cursor()};
+const choose=(e)=>{const n=e.target.closest(".node")?.dataset.s;if(n&&exp.incident.series[n]){selected=n;drawMap();drawCharts()}};
+$("map").onclick=choose;$("map").onkeydown=(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose(e)}};
+$("a-sure").oninput=()=>$("a-conf").textContent=$("a-sure").value+"%";$("a-kind").onchange=()=>$("a-help").textContent=meta.faults.find((f)=>f.kind===$("a-kind").value)?.description??"";
+$("answer").onsubmit=(e)=>{e.preventDefault();diagnose("You",{diagnosis:{service:$("a-service").value,kind:$("a-kind").value,changeId:$("a-change").value||null,confidence:$("a-sure").value/100}},e.submitter??e.target.querySelector("button"))};
+api("/api/meta").then((m)=>{meta=m;$("fault").insertAdjacentHTML("beforeend",m.faults.map((f)=>option(f.kind,f.title)).join(""));$("a-kind").innerHTML=option("","Choose")+m.faults.map((f)=>option(f.kind,f.title)).join("");
+ for(const a of m.agents){const b=document.createElement("button");b.textContent=a.name;b.title=a.about;b.onclick=()=>diagnose(a.name,{agent:a.name},b);$("agents").append(b)}$("start").requestSubmit()}).catch((e)=>$("status").textContent=e.message);
+</script>
+</body></html>
